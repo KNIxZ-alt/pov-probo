@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Пробив по нику/телефону</title>
+    <style>
+        body {
+            background: #0d1117;
+            color: #c9d1d9;
+            font-family: sans-serif;
+            max-width: 800px;
+            margin: 40px auto;
+            padding: 20px;
+        }
+        input, button {
+            width: 100%;
+            padding: 14px;
+            margin: 6px 0;
+            border-radius: 10px;
+            border: none;
+            font-size: 16px;
+        }
+        input {
+            background: #161b22;
+            color: white;
+        }
+        button {
+            background: #238636;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        button:hover { background: #2ea043; }
+        .result {
+            background: #161b22;
+            padding: 16px;
+            border-radius: 10px;
+            margin-top: 20px;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .save-btn {
+            background: #1f6feb;
+            margin-top: 10px;
+        }
+        .save-btn:hover { background: #388bfd; }
+        .note {
+            font-size: 14px;
+            color: #8b949e;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🕵️ Бот-пробив (GitHub Pages)</h1>
+    <p>Введи команду:</p>
+
+    <input type="text" id="query" placeholder="/scan @username  или  /phone +79001234567">
+    <button id="runBtn">Выполнить</button>
+
+    <div class="result" id="output">Здесь появится результат...</div>
+    <button class="save-btn" id="saveBtn" style="display:none;">💾 Сохранить как .txt</button>
+
+    <div class="note">
+        <strong>Команды:</strong><br>
+        /scan @username — ID, имя, тип<br>
+        /phone +79001234567 — оператор, регион<br>
+        /email mail@mail.ru — утечки<br>
+        /contact @username — авто<br>
+        /ask вопрос — эмуляция нейросети
+    </div>
+
+    <script>
+        const BOT_TOKEN = "8878240502:AAFRFZqxqdN0O5vu1IDgYB15bhHtleOEMP4";
+        const TG_API = `https://api.telegram.org/bot${BOT_TOKEN}`;
+        let lastResult = "";
+
+        document.getElementById("runBtn").onclick = runQuery;
+        document.getElementById("query").addEventListener("keydown", e => { if (e.key === "Enter") runQuery(); });
+
+        async function runQuery() {
+            const input = document.getElementById("query").value.trim();
+            if (!input) return;
+            const output = document.getElementById("output");
+            const saveBtn = document.getElementById("saveBtn");
+            output.textContent = "⏳ Обработка...";
+            saveBtn.style.display = "none";
+
+            let result = "";
+            const cmd = input.split(" ")[0];
+
+            if (cmd === "/scan") {
+                const username = input.replace("/scan", "").trim().replace("@", "");
+                result = await scanUser(username);
+            } else if (cmd === "/phone") {
+                const phone = input.replace("/phone", "").trim();
+                result = await getPhoneInfo(phone);
+            } else if (cmd === "/email") {
+                const email = input.replace("/email", "").trim();
+                result = await getEmailInfo(email);
+            } else if (cmd === "/contact") {
+                const data = input.replace("/contact", "").trim();
+                if (data.startsWith("@")) result = await scanUser(data.replace("@", ""));
+                else result = await getPhoneInfo(data);
+            } else if (cmd === "/ask") {
+                const q = input.replace("/ask", "").trim();
+                result = `🧠 Эмуляция нейросети:\nВопрос: ${q}\nОтвет: Я не настоящая нейросеть, но стараюсь. Попробуй уточнить.`;
+            } else {
+                result = "❌ Неизвестная команда. Используй /scan, /phone, /email, /contact, /ask";
+            }
+
+            lastResult = result;
+            output.textContent = result;
+            if (result && !result.startsWith("❌")) saveBtn.style.display = "block";
+        }
+
+        async function scanUser(username) {
+            let text = `📌 Результат скана @${username}\n${'='.repeat(40)}\n`;
+            try {
+                const res = await fetch(`${TG_API}/getChat?chat_id=@${username}`);
+                const data = await res.json();
+                if (data.ok) {
+                    const u = data.result;
+                    text += `🆔 ID: ${u.id}\n`;
+                    text += `📛 Имя: ${u.first_name || '—'}\n`;
+                    text += `📝 Фамилия: ${u.last_name || '—'}\n`;
+                    text += `👤 Ник: @${u.username || '—'}\n`;
+                    text += `👥 Тип: ${u.type}\n`;
+                } else {
+                    text += "❌ Пользователь не найден\n";
+                }
+            } catch {
+                text += "❌ Ошибка запроса к Telegram API\n";
+            }
+            return text;
+        }
+
+        async function getPhoneInfo(phone) {
+            let text = `📞 Поиск по номеру ${phone}\n${'='.repeat(40)}\n`;
+            try {
+                const res = await fetch(`https://api.techiavo.com/check?phone=${phone}`);
+                const data = await res.json();
+                if (data.found) {
+                    text += `🔎 Найден в базах: ${data.name || 'имя не указано'}\n`;
+                } else {
+                    text += "❌ Не найден в открытых базах\n";
+                }
+            } catch {
+                text += "⚠️ Ошибка проверки (сервис недоступен)\n";
+            }
+            return text;
+        }
+
+        async function getEmailInfo(email) {
+            let text = `📧 Поиск по email ${email}\n${'='.repeat(40)}\n`;
+            try {
+                const res = await fetch(`https://haveibeenpwned.com/api/v3/breachedaccount/${email}`);
+                if (res.status === 200) {
+                    const breaches = await res.json();
+                    text += `🔓 Утечек: ${breaches.length}\n`;
+                    breaches.slice(0, 3).forEach(b => {
+                        text += `  - ${b.Name} (${b.BreachDate})\n`;
+                    });
+                } else if (res.status === 404) {
+                    text += "✅ Не найден в утечках\n";
+                } else {
+                    text += "⚠️ Ошибка проверки\n";
+                }
+            } catch {
+                text += "⚠️ Ошибка запроса\n";
+            }
+            return text;
+        }
+
+        // === Скачивание .txt ===
+        document.getElementById("saveBtn").onclick = function() {
+            if (!lastResult) return;
+            const blob = new Blob([lastResult], { type: "text/plain;charset=utf-8" });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = `result_${Date.now()}.txt`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        };
+    </script>
+
+</body>
+</html>
